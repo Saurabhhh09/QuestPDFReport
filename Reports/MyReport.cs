@@ -1,7 +1,11 @@
-﻿using QuestPDF.Fluent;
-using QuestPDF.Infrastructure;
+﻿using Microsoft.Data.SqlClient;
+using QuestPDF.Fluent;
 using QuestPDF.Helpers;
-using Microsoft.Data.SqlClient;
+using QuestPDF.Infrastructure;
+using System.Drawing;
+using System.IO;
+using System.Windows.Media;
+using static System.Net.Mime.MediaTypeNames;
 
 
 namespace QuestPDFReportDemo.Reports
@@ -13,26 +17,31 @@ namespace QuestPDFReportDemo.Reports
         {
             container.Page(page =>
             {
-                // Page setup
                 page.Size(PageSizes.A4);
                 page.Margin(2, Unit.Centimetre);
-                page.PageColor(Colors.White);
+                page.PageColor(QuestPDF.Helpers.Colors.White);
                 page.DefaultTextStyle(x => x.FontSize(12));
 
-                // Header
                 page.Header()
-                    .Text("Sales Report")
-                    .SemiBold().FontSize(20).FontColor(Colors.Blue.Medium);
+                    .Text("Sales Report with Chart")
+                    .SemiBold().FontSize(20).FontColor(QuestPDF.Helpers.Colors.Blue.Medium);
 
-                // Content
-                page.Content()
-                    .Table(table =>
+                page.Content().Column(col =>
+                {
+                    col.Item().Text("Sales Table").Bold().FontSize(16);
+                    col.Item().Table(table =>
                     {
-                        var employees = GetEmployees();  // fetch data
-                        Data(table, employees);         // build table with data
+                        var employees = GetEmployees();
+                        Data(table, employees);
                     });
 
-                // Footer
+                    // Insert chart
+                    col.Item().PaddingTop(20).Text("Sales Chart").Bold().FontSize(16);
+
+                    byte[] chartImage = GenerateChart();
+                    col.Item().Image(chartImage);
+                });
+
                 page.Footer()
                     .AlignCenter()
                     .Text(x =>
@@ -42,6 +51,36 @@ namespace QuestPDFReportDemo.Reports
                     });
             });
         }
+
+        private byte[] GenerateChart()
+        {
+            using (var bmp = new Bitmap(400, 300)) // chart size
+            using (var g = Graphics.FromImage(bmp))
+            using (var ms = new MemoryStream())
+            {
+                g.Clear(System.Drawing.Color.White);
+
+                // Dummy data
+                int[] sales = { 10, 25, 40, 20, 35 };
+                string[] labels = { "Jan", "Feb", "Mar", "Apr", "May" };
+
+                // Draw axis
+                g.DrawLine(Pens.Black, 40, 250, 350, 250); // X-axis
+                g.DrawLine(Pens.Black, 40, 50, 40, 250);  // Y-axis
+
+                // Draw bars
+                for (int i = 0; i < sales.Length; i++)
+                {
+                    int barHeight = sales[i] * 5; // scale
+                    g.FillRectangle(System.Drawing.Brushes.Blue, 60 + i * 50, 250 - barHeight, 30, barHeight);
+                    g.DrawString(labels[i], new System.Drawing.Font("Arial", 8), System.Drawing.Brushes.Black, 60 + i * 50, 255);
+                }
+
+                bmp.Save(ms, System.Drawing.Imaging.ImageFormat.Png);
+                return ms.ToArray();
+            }
+        }
+
         private List<Employee> GetEmployees()
         {
             var employees = new List<Employee>();
@@ -65,7 +104,6 @@ namespace QuestPDFReportDemo.Reports
                     }
                 }
             }
-
             return employees;
         }
         private class Employee
@@ -107,7 +145,7 @@ namespace QuestPDFReportDemo.Reports
             // Local function for styling cells
             IContainer CellStyle(IContainer container)
             {
-                return container.Padding(5).Border(1).BorderColor(Colors.Grey.Lighten2);
+                return container.Padding(5).Border(1).BorderColor(QuestPDF.Helpers.Colors.Grey.Lighten2);
             }
         }
 
